@@ -6,6 +6,7 @@
 
 import functools
 import inspect
+import re
 from enum import Enum
 from itertools import product
 from typing import (
@@ -136,7 +137,7 @@ class Parameterized:
                 for n, vs in transformed.items():
                     self._option_reprs[n] = _reprs(vs)
 
-    def generate_tests(self) -> Iterable[Test]:
+    def generate_tests(self, filters: Optional[List[re.Pattern[str]]] = None) -> Iterable[Test]:
         test_func = self.test_template.func
         test_func_name = self.test_template.name
 
@@ -168,6 +169,11 @@ class Parameterized:
                         )
 
             parametrized_test_name = "".join(test_name_pieces)
+
+            # Skip test if filters are provided and test doesn't match any filter
+            if filters:
+                if not any(f.search(parametrized_test_name) for f in filters):
+                    continue
 
             # create wrapper function to bind kwargs
             @functools.wraps(test_func)

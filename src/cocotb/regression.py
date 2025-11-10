@@ -98,6 +98,11 @@ class RegressionMode(DocEnum):
         """Like :attr:`REGRESSION`, but skipped tests are *not* skipped if included.""",
     )
 
+    FAST_REGRESSION = (
+        auto(),
+        """Like :attr:`REGRESSION`, but tests excluded by filtering are not reported as skipped""",
+    )
+
 
 class _TestResults:
     # TODO Replace with dataclass in Python 3.7+
@@ -197,7 +202,7 @@ class RegressionManager:
                 elif isinstance(obj, Parameterized):
                     found_test = True
                     generated_tests: bool = False
-                    for test in obj.generate_tests():
+                    for test in obj.generate_tests(self._filters):
                         generated_tests = True
                         self.register_test(test)
                     if not generated_tests:
@@ -251,6 +256,12 @@ class RegressionManager:
         Args:
             test: The test object to register.
         """
+        # In FAST_REGRESSION mode, skip tests that don't match filters during registration
+        if self._mode == RegressionMode.FAST_REGRESSION:
+            if self._filters and not self._matches_any_filter(test.fullname):
+                self.log.debug("Skipping test %r (does not match filters)", test.fullname)
+                return
+
         self.log.debug("Registered test %r", test.fullname)
         self._test_queue.append(test)
 
@@ -297,12 +308,11 @@ class RegressionManager:
         self._test_queue.sort(key=lambda test: test.stage)
 
         # mark tests for running
-        if self._filters:
+        if self._filters and self._mode != RegressionMode.FAST_REGRESSION:
             self._included = [False] * len(self._test_queue)
             for i, test in enumerate(self._test_queue):
-                for filter in self._filters:
-                    if filter.search(test.fullname):
-                        self._included[i] = True
+                if self._matches_any_filter(test.fullname):
+                    self._included[i] = True
         else:
             self._included = [True] * len(self._test_queue)
 
@@ -894,3 +904,18 @@ class RegressionManager:
         self._sim_failure = Error(SimFailure(msg))
         self._running_test.abort(self._sim_failure)
         cocotb._scheduler_inst._event_loop()
+
+    def _matches_any_filter(self, test_name: str) -> bool:
+        """Check if a test name matches any of the registered filters.
+        
+        Args:
+            test_name: The full test name to check against filters.
+            
+        Returns:
+            True if the test name matches at least one filter, False otherwise.
+            If no filters are registered, returns True (all tests match by default).
+        """
+        if not self._filters:
+            return True
+        return any(filter_pattern.search(test_name) for filter_pattern in self._filters)
+

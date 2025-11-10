@@ -272,19 +272,11 @@ def _setup_root_handle() -> None:
 def _setup_regression_manager() -> None:
     cocotb._regression_manager = RegressionManager()
 
-    # discover tests
-    module_str = os.getenv("COCOTB_TEST_MODULES", "")
-    if not module_str:
-        raise RuntimeError(
-            "Environment variable COCOTB_TEST_MODULES, which defines the module(s) to execute, is not defined or empty."
-        )
-    modules = [s.strip() for s in module_str.split(",") if s.strip()]
-    cocotb._regression_manager.setup_pytest_assertion_rewriting()
-    cocotb._regression_manager.discover_tests(*modules)
-
     # filter tests
     testcase_str = os.getenv("COCOTB_TESTCASE", "").strip()
     test_filter_str = os.getenv("COCOTB_TEST_FILTER", "").strip()
+    fast_regression = os.getenv("COCOTB_FAST_REGRESSION", "").strip()
+    
     if testcase_str and test_filter_str:
         raise RuntimeError("Specify only one of COCOTB_TESTCASE or COCOTB_TEST_FILTER")
     elif testcase_str:
@@ -299,3 +291,17 @@ def _setup_regression_manager() -> None:
     elif test_filter_str:
         cocotb._regression_manager.add_filters(test_filter_str)
         cocotb._regression_manager.set_mode(RegressionMode.TESTCASE)
+    
+    if fast_regression:
+        cocotb._regression_manager.set_mode(RegressionMode.FAST_REGRESSION)
+
+    # discover tests
+    module_str = os.getenv("COCOTB_TEST_MODULES", "")
+    if not module_str:
+        raise RuntimeError(
+            "Environment variable COCOTB_TEST_MODULES, which defines the module(s) to execute, is not defined or empty."
+        )
+    modules = [s.strip() for s in module_str.split(",") if s.strip()]
+    cocotb._regression_manager.setup_pytest_assertion_rewriting()
+    cocotb._regression_manager.discover_tests(*modules)
+
